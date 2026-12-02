@@ -705,6 +705,7 @@ void Filler::addPeerNote() {
 			ShowPeerNoteBox(controller, peer);
 		},
 		&st::menuIconEdit);
+}
 
 void Filler::addPostStory() {
 	if (!_peer
