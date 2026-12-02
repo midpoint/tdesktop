@@ -7,9 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "menu/menu_send.h"
 
-#include "menu/menu_checked_action.h"
-
 #include "api/api_common.h"
+#include "apiwrap.h"
 #include "base/event_filter.h"
 #include "base/unixtime.h"
 #include "boxes/abstract_box.h"
@@ -18,6 +17,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/shortcuts.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
+#include "data/data_message_reactions.h"
+#include "data/data_peer.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
 #include "history/admin_log/history_admin_log_item.h"
 #include "history/view/media/history_view_sticker.h"
 #include "history/view/reactions/history_view_reactions_selector.h"
@@ -30,6 +37,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_single_player.h"
 #include "settings.h"
+#include "main/main_session.h"
+#include "menu/menu_checked_action.h"
+#include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/effects/path_shift_gradient.h"
@@ -43,19 +53,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/padding_wrap.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
-#include "data/data_document.h"
-#include "data/data_document_media.h"
-#include "data/data_peer.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_message_reactions.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "main/main_session.h"
-#include "apiwrap.h"
-#include "settings/sections/settings_premium.h"
 #include "window/themes/window_theme.h"
 #include "window/section_widget.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
@@ -525,7 +525,7 @@ void EffectPreview::setupSend(Details details) {
 		const auto type = details.type;
 		SetupMenuAndShortcuts(_send.get(), _show, [=] {
 			return Details{ .type = type };
-		}, _actionWithEffect);
+		}, _actionWithEffect, nullptr, nullptr, 1);
 	} else {
 		_premiumPromoLabel->entity()->setClickHandlerFilter([=](auto&&...) {
 			const auto window = _show->resolveWindow();
@@ -729,7 +729,8 @@ FillMenuResult FillSendMenu(
 		&& (details.caption == CaptionState::None)
 		&& (details.photoQuality == PhotoQualityState::None)
 		&& (details.cover == CoverState::None)
-		&& !details.price.has_value();
+		&& !details.price.has_value()
+		&& !details.saveUnformattedPossible;
 	if (empty || !action) {
 		return FillMenuResult::Skipped;
 	} else if (type == Type::EditCommentPrice) {
@@ -751,9 +752,19 @@ FillMenuResult FillSendMenu(
 			[=] { action({ Api::SendOptions{ .silent = true } }, details); },
 			&icons.menuMute);
 	}
-	if (sending && GetEnhancedBool("send_unformatted")) {
+	if (sending
+		&& details.sendUnformattedPossible
+		&& GetEnhancedBool("send_unformatted")) {
 		menu->addAction(
 			tr::lng_send_unformatted(tr::now),
+			[=] { action({ Api::SendOptions{ .unformatted = true } }, details); },
+			&icons.menuUnformatted);
+	}
+	if (!sending
+		&& details.saveUnformattedPossible
+		&& GetEnhancedBool("send_unformatted")) {
+		menu->addAction(
+			tr::lng_edit_save_unformatted(tr::now),
 			[=] { action({ Api::SendOptions{ .unformatted = true } }, details); },
 			&icons.menuUnformatted);
 	}
@@ -780,7 +791,7 @@ FillMenuResult FillSendMenu(
 			&icons.menuReply);
 	}
 
-	if ((type != Type::Disabled)
+	if ((sending || details.saveUnformattedPossible)
 		&& ((details.spoiler != SpoilerState::None)
 			|| (details.caption != CaptionState::None)
 			|| (details.photoQuality != PhotoQualityState::None)
@@ -864,7 +875,8 @@ void SetupMenuAndShortcuts(
 		Fn<Details()> details,
 		Fn<void(Action, Details)> action,
 		const style::PopupMenu *stOverride,
-		const style::ComposeIcons *iconsOverride) {
+		const style::ComposeIcons *iconsOverride,
+		int shortcutPriority) {
 	const auto menu = std::make_shared<base::unique_qptr<Ui::PopupMenu>>();
 	const auto showMenu = [=] {
 		*menu = base::make_unique_q<Ui::PopupMenu>(
@@ -895,18 +907,28 @@ void SetupMenuAndShortcuts(
 	}) | rpl::on_next([=](not_null<Shortcuts::Request*> request) {
 		using Command = Shortcuts::Command;
 
-		const auto now = details().type;
-		if (now == Type::Disabled) {
+		const auto now = details();
+		const auto sending = (now.type != Type::Disabled);
+		if (!sending && !now.saveUnformattedPossible) {
 			return;
 		}
-		((now != Type::Reminder)
+		((sending && now.type != Type::Reminder)
 			&& request->check(Command::SendSilentMessage)
 			&& request->handle([=] {
 				action({ Api::SendOptions{ .silent = true } }, details());
 				return true;
 			}))
 		||
-		((now != Type::SilentOnly)
+		(GetEnhancedBool("send_unformatted")
+			&& ((sending && now.sendUnformattedPossible)
+				|| (!sending && now.saveUnformattedPossible))
+			&& request->check(Command::SendUnformatted, shortcutPriority)
+			&& request->handle([=] {
+				action({ Api::SendOptions{ .unformatted = true } }, details());
+				return true;
+			}))
+		||
+		((sending && now.type != Type::SilentOnly)
 			&& request->check(Command::ScheduleMessage)
 			&& request->handle([=] {
 				action({ .type = ActionType::Schedule }, details());

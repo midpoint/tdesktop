@@ -250,6 +250,12 @@ namespace EnhancedSettings {
 			}
 		});
 
+		ReadOption(settings, "net_download_speed_boost", [&](auto v) {
+			if (v.isDouble()) {
+				SetDownloadSpeedBoost(v.toInt(), true);
+			}
+		});
+
 		ReadOption(settings, "bitrate", [&](auto v) {
 			if (v.isDouble()) {
 				int value = v.toInt();
@@ -407,6 +413,7 @@ namespace EnhancedSettings {
 
 		auto settings = QJsonObject();
 		settings.insert(qsl("net_speed_boost"), 0);
+		settings.insert(qsl("net_download_speed_boost"), 0);
 		settings.insert(qsl("show_messages_id"), false);
 		settings.insert(qsl("show_repeater_option"), false);
 		settings.insert(qsl("show_emoji_button_as_text"), false);
@@ -437,6 +444,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("screenshot_mode"), false);
 		settings.insert(qsl("update_url"), "");
 		settings.insert(qsl("send_unformatted"), false);
+		settings.insert(qsl("who_reacted_top"), false);
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
@@ -462,6 +470,7 @@ namespace EnhancedSettings {
 
 		auto settings = QJsonObject();
 		settings.insert(qsl("net_speed_boost"), GetEnhancedInt("net_speed_boost"));
+		settings.insert(qsl("net_download_speed_boost"), GetEnhancedInt("net_download_speed_boost"));
 		settings.insert(qsl("show_messages_id"), GetEnhancedBool("show_messages_id"));
 		settings.insert(qsl("show_repeater_option"), GetEnhancedBool("show_repeater_option"));
 		settings.insert(qsl("show_emoji_button_as_text"), GetEnhancedBool("show_emoji_button_as_text"));
@@ -492,6 +501,7 @@ namespace EnhancedSettings {
 		settings.insert(qsl("screenshot_mode"), GetEnhancedBool("screenshot_mode"));
 		settings.insert(qsl("update_url"), GetEnhancedString("update_url"));
 		settings.insert(qsl("send_unformatted"), GetEnhancedBool("send_unformatted"));
+		settings.insert(qsl("who_reacted_top"), GetEnhancedBool("who_reacted_top"));
 
 		auto document = QJsonDocument();
 		document.setObject(settings);
