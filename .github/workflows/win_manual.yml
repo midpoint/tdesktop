@@ -382,7 +382,7 @@ jobs:
           %TDESKTOP_BUILD_DEFINE%
 
           rem Debug build matches the Debug-only libraries (skip-release above).
-          cmake --build ..\out --config Debug --parallel
+          cmake --build ..\out --config Debug --parallel -- /p:CL_MPCount=2
 
       - name: Move artifact.
         if: (env.UPLOAD_ARTIFACT == 'true') || (github.ref == 'refs/heads/nightly')
