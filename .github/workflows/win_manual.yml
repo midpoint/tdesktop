@@ -260,6 +260,20 @@ jobs:
             rm -rf "$LibrariesPath/nv-codec-headers"
             rm -f "$LibrariesPath"/cache_keys/*nv-codec-headers*
           fi
+          # The old cleanup step also stripped the pkg-config files that
+          # already-built library stages had installed into local/, so
+          # ffmpeg's configure dies with e.g. "dav1d >= 1.0.0 not found
+          # using pkg-config" even though the stage is marked SKIPPING.
+          # Force a rebuild of each stage whose .pc file is gone (opus
+          # needs no check: it rebuilds whenever its inputs change).
+          for pair in "dav1d dav1d" "openh264 openh264" "libvpx vpx"; do
+            set -- $pair
+            if [ ! -f "$LibrariesPath/local/lib/pkgconfig/$2.pc" ]; then
+              echo "::warning::$2.pc is missing in the restored cache (stripped by an older cleanup step). Forcing a rebuild of $1."
+              rm -rf "$LibrariesPath/$1"
+              rm -f "$LibrariesPath"/cache_keys/*$1*
+            fi
+          done
           missing=0
           for f in \
             "$LibrariesPath/tdesktop_rust/out/src/wallet_engine/wallet_engine.cpp" \
