@@ -247,6 +247,19 @@ jobs:
           # wallet_engine.cpp alone passes on a cache that cannot rebuild
           # tdesktop_rust (this is what failed the 2026-11-15 run). Check
           # every file the Rust rebuild needs.
+          # ffmpeg's build script (build_ffmpeg_win.sh) starts with
+          # `make install` inside nv-codec-headers. The old cleanup step
+          # stripped that Makefile from the cached tree just like the Rust
+          # sources, but prepare.py still marks the stage SKIPPING because
+          # its cache_key matches - so a forced ffmpeg rebuild dies with
+          # "make: *** No rule to make target 'install'". Force a re-clone
+          # of nv-codec-headers when its Makefile is gone. (gas-preprocessor
+          # self-heals: prepare.py re-clones it when the dir is missing.)
+          if [ ! -f "$LibrariesPath/nv-codec-headers/Makefile" ]; then
+            echo "::warning::nv-codec-headers/Makefile is missing in the restored cache (stripped by an older cleanup step). Forcing a rebuild of nv-codec-headers."
+            rm -rf "$LibrariesPath/nv-codec-headers"
+            rm -f "$LibrariesPath"/cache_keys/*nv-codec-headers*
+          fi
           missing=0
           for f in \
             "$LibrariesPath/tdesktop_rust/out/src/wallet_engine/wallet_engine.cpp" \
@@ -382,6 +395,14 @@ jobs:
           %TDESKTOP_BUILD_DEFINE%
 
           rem Debug build matches the Debug-only libraries (skip-release above).
+          rem CL_MPCount=2 caps the cl.exe processes spawned by /MP inside the
+          rem Telegram project: the autogen qrc_emoji_*.cpp files are 70-90k
+          rem lines each, and compiling several of them in parallel (together
+          rem with mainwidget.cpp / apiwrap.cpp) exhausts memory on the 16 GB
+          rem GitHub runner and dies with error C1060 "compiler is out of heap
+          rem space" (2026-12-03 run: all source files compiled, only the four
+          rem parallel C1060s failed). Costs some wall-clock time on the
+          rem Telegram target; if C1060 still appears, drop to 1.
           cmake --build ..\out --config Debug --parallel -- /p:CL_MPCount=2
 
       - name: Move artifact.
