@@ -23,6 +23,8 @@ namespace {
 constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
 constexpr auto kStartSessionsCount = 1;
 constexpr auto kMaxSessionsCount = 8;
+constexpr auto kMaxTaskDataParts = 2 * kMaxSessionsCount
+	* (kMaxWaitedInSession / kDownloadPartSize);
 constexpr auto kMaxTrackedSessionRemoves = 64;
 constexpr auto kRetryAddSessionTimeout = 8 * crl::time(1000);
 constexpr auto kRetryAddSessionSuccesses = 3;
@@ -108,12 +110,12 @@ auto DownloadManagerMtproto::Queue::nextTask(bool onlyHighestPriority) const
 	const auto till = (onlyHighestPriority && highestPriority > 0)
 		? ranges::find_if(_tasks, notHighestPriority)
 		: end(_tasks);
-	const auto readyToRequest = [&](const Enqueued &enqueued) {
-		return enqueued.task->readyToRequest();
+	const auto readyToLoadPart = [&](const Enqueued &enqueued) {
+		return enqueued.task->readyToLoadPart();
 	};
 	const auto first = ranges::find_if(
 		ranges::make_subrange(begin(_tasks), till),
-		readyToRequest);
+		readyToLoadPart);
 	return (first != till) ? first->task.get() : nullptr;
 }
 
@@ -246,7 +248,8 @@ void DownloadManagerMtproto::requestSucceeded(
 		MTP::DcId dcId,
 		int index,
 		int amountAtRequestStart,
-		crl::time timeAtRequestStart) {
+		crl::time timeAtRequestStart,
+		bool floodDelayed) {
 	using namespace rpl::mappers;
 
 	const auto i = _balanceData.find(dcId);
@@ -260,13 +263,14 @@ void DownloadManagerMtproto::requestSucceeded(
 		|| (amountAtRequestStart > data.maxWaitedAmount);
 	const auto parts = amountAtRequestStart / partSize;
 	const auto duration = (crl::now() - timeAtRequestStart);
-	DEBUG_LOG(("Download (%1,%2) request done, duration: %3, parts: %4%5"
-		).arg(dcId
-		).arg(index
-		).arg(duration
-		).arg(parts
-		).arg(overloaded ? " (overloaded)" : ""));
-	if (overloaded) {
+	DEBUG_LOG(("Download (%1,%2) request done, duration: %3, parts: %4%5%6")
+		.arg(dcId)
+		.arg(index)
+		.arg(duration)
+		.arg(parts)
+		.arg(overloaded ? " (overloaded)" : "")
+		.arg(floodDelayed ? " (flood-delayed)" : ""));
+	if (overloaded || floodDelayed) {
 		return;
 	}
 
@@ -515,8 +519,24 @@ void DownloadMtprotoTask::refreshFileReferenceFrom(
 	}
 }
 
+bool DownloadMtprotoTask::readyToLoadPart() const {
+	const auto parts = int(_sentRequests.size())
+		- (_cdnHashesRequestId ? 1 : 0)
+		+ int(_cdnUncheckedParts.size());
+	if (parts >= kMaxTaskDataParts) {
+		return false;
+	}
+	return !_resendOffsets.empty() || readyToRequest();
+}
+
 void DownloadMtprotoTask::loadPart(int sessionIndex) {
-	makeRequest({ takeNextRequestOffset(), sessionIndex });
+	if (_resendOffsets.empty()) {
+		makeRequest({ takeNextRequestOffset(), sessionIndex });
+		return;
+	}
+	const auto offset = _resendOffsets.front();
+	_resendOffsets.erase(begin(_resendOffsets));
+	makeRequest({ offset, sessionIndex });
 }
 
 void DownloadMtprotoTask::removeSession(int sessionIndex) {
@@ -632,6 +652,10 @@ mtpRequestId DownloadMtprotoTask::sendRequest(
 
 bool DownloadMtprotoTask::setWebFileSizeHook(int64 size) {
 	return true;
+}
+
+void DownloadMtprotoTask::requeueOffset(int64 offset) {
+	_resendOffsets.emplace(offset);
 }
 
 void DownloadMtprotoTask::makeRequest(const RequestData &requestData) {
@@ -822,6 +846,12 @@ void DownloadMtprotoTask::getCdnFileHashesDone(
 	const auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Redirect);
+	const auto owner = _owner;
+	const auto dcId = this->dcId();
+	const auto guard = gsl::finally([=] {
+		// 'this' may be deleted at this point.
+		owner->checkSendNextAfterSuccess(dcId);
+	});
 	const auto hashesBefore = _cdnFileHashes.size();
 	addCdnHashes(result.v);
 	auto someMoreChecked = false;
@@ -870,7 +900,7 @@ void DownloadMtprotoTask::placeSentRequest(
 		mtpRequestId requestId,
 		const RequestData &requestData) {
 	if (_sentRequests.empty()) {
-		subscribeToNonPremiumLimit();
+		subscribeToDelays();
 	}
 
 	const auto amount = _owner->changeRequestedAmount(
@@ -884,12 +914,13 @@ void DownloadMtprotoTask::placeSentRequest(
 
 	i->second.requestedInSession = amount;
 	i->second.sent = crl::now();
+	i->second.floodDelayed = false;
 
 	Ensures(ok1 && ok2);
 }
 
-void DownloadMtprotoTask::subscribeToNonPremiumLimit() {
-	if (_nonPremiumLimitSubscription) {
+void DownloadMtprotoTask::subscribeToDelays() {
+	if (_delaysLifetime) {
 		return;
 	}
 	_owner->api().instance().nonPremiumDelayedRequests(
@@ -903,7 +934,14 @@ void DownloadMtprotoTask::subscribeToNonPremiumLimit() {
 				}
 			}
 		}
-	}, _nonPremiumLimitSubscription);
+	}, _delaysLifetime);
+	_owner->api().instance().floodDelayedRequests(
+	) | rpl::on_next([=](mtpRequestId id) {
+		const auto i = _sentRequests.find(id);
+		if (i != end(_sentRequests)) {
+			i->second.floodDelayed = true;
+		}
+	}, _delaysLifetime);
 }
 
 auto DownloadMtprotoTask::finishSentRequest(
@@ -925,7 +963,7 @@ auto DownloadMtprotoTask::finishSentRequest(
 	const auto ok = _requestByOffset.remove(result.offset);
 
 	if (_sentRequests.empty()) {
-		_nonPremiumLimitSubscription.destroy();
+		_delaysLifetime.destroy();
 	}
 
 	if (reason == FinishRequestReason::Success) {
@@ -933,7 +971,8 @@ auto DownloadMtprotoTask::finishSentRequest(
 			dcId(),
 			result.sessionIndex,
 			result.requestedInSession,
-			result.sent);
+			result.sent,
+			result.floodDelayed);
 	}
 
 	Ensures(ok);
@@ -941,7 +980,9 @@ auto DownloadMtprotoTask::finishSentRequest(
 }
 
 bool DownloadMtprotoTask::haveSentRequests() const {
-	return !_sentRequests.empty() || !_cdnUncheckedParts.empty();
+	return !_sentRequests.empty()
+		|| !_cdnUncheckedParts.empty()
+		|| !_resendOffsets.empty();
 }
 
 bool DownloadMtprotoTask::haveSentRequestForOffset(int64 offset) const {
@@ -954,6 +995,7 @@ void DownloadMtprotoTask::cancelAllRequests() {
 		cancelRequest(_sentRequests.begin()->first);
 	}
 	_cdnUncheckedParts.clear();
+	_resendOffsets.clear();
 }
 
 void DownloadMtprotoTask::cancelRequestForOffset(int64 offset) {
@@ -962,6 +1004,7 @@ void DownloadMtprotoTask::cancelRequestForOffset(int64 offset) {
 		cancelRequest(i->second);
 	}
 	_cdnUncheckedParts.remove({ offset, 0 });
+	_resendOffsets.remove(offset);
 }
 
 void DownloadMtprotoTask::cancelRequest(mtpRequestId requestId) {
@@ -979,7 +1022,6 @@ void DownloadMtprotoTask::cancelRequest(mtpRequestId requestId) {
 
 void DownloadMtprotoTask::failRequest(mtpRequestId requestId) {
 	if (!_sentRequests.contains(requestId)) {
-		cancelOnFail();
 		return;
 	}
 	const auto hashes = (_cdnHashesRequestId == requestId);
@@ -1141,6 +1183,19 @@ void DownloadMtprotoTask::changeCDNParams(
 		}
 	}
 	makeRequest(requestData);
+	if (!resendAllRequests) {
+		return;
+	}
+	auto recovered = false;
+	for (const auto &[unchecked, bytes] : base::take(_cdnUncheckedParts)) {
+		if (!_requestByOffset.contains(unchecked.offset)) {
+			requeueOffset(unchecked.offset);
+			recovered = true;
+		}
+	}
+	if (recovered) {
+		_owner->checkSendNextAfterSuccess(this->dcId());
+	}
 }
 
 } // namespace Storage

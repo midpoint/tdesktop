@@ -1,4 +1,4 @@
-/*
+﻿/*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
 
@@ -26,4 +26,4 @@ constexpr auto AppVersion = 1002014;
 constexpr auto AppVersionStr = "1.2.14";
 constexpr auto AppBetaVersion = false;
 constexpr auto AppAlphaVersion = TDESKTOP_ALPHA_VERSION;
-constexpr auto UpstreamVersion = "7.4.7";
+constexpr auto UpstreamVersion = "7.5.3";
