@@ -2314,7 +2314,8 @@ void SessionController::activateFirstChatsFilter() {
 		
 	const auto id = session().data().chatsFilters().defaultId();
 	const auto main = widget()->sessionContent();
-	if (!GetEnhancedBool("hide_all_chats") && main && main->firstSection()) {
+	
+	if (main && main->firstSection()) {
 		// Not the user's choice, so an open News stays over the chats list.
 		applyActiveChatsFilter(id);
 	} else if (!GetEnhancedBool("hide_all_chats") && main && !main->isMainSectionShown()) {
@@ -3661,7 +3662,7 @@ void SessionController::setActiveChatsFilter(
 	}
 	applyActiveChatsFilter(id);
 	closeNews();
-	if (adaptive().isOneColumn()) {
+	if (!GetEnhancedBool("hide_all_chats") && adaptive().isOneColumn()) {
 		clearSectionStack(params);
 	}
 }
@@ -3676,9 +3677,6 @@ void SessionController::applyActiveChatsFilter(FilterId id) {
 		closeForum();
 		closeFolder();
 		closeCommunity();
-	}
-	if (!GetEnhancedBool("hide_all_chats") && adaptive().isOneColumn()) {
-		clearSectionStack(params);
 	}
 }
 

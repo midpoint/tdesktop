@@ -3065,48 +3065,6 @@ bool GroupCall::tryCreateController() {
 		.createAudioDeviceModule = Webrtc::AudioDeviceModuleCreator(
 			saveSetDeviceIdCallback),
 		.videoCapture = _cameraCapture,
-		.requestCurrentTime = [=, call = base::make_weak(this)](
-				std::function<void(int64_t)> done) {
-			auto result = std::make_shared<RequestCurrentTimeTask>(
-				call,
-				std::move(done));
-			crl::on_main(weak, [=] {
-				requestCurrentTimeStart(std::move(result));
-			});
-			return result;
-		},
-		.requestAudioBroadcastPart = [=, call = base::make_weak(this)](
-				int64_t time,
-				int64_t period,
-				std::function<void(tgcalls::BroadcastPart &&)> done) {
-			auto result = std::make_shared<LoadPartTask>(
-				call,
-				time,
-				period,
-				std::move(done));
-			crl::on_main(weak, [=]() mutable {
-				broadcastPartStart(std::move(result));
-			});
-			return result;
-		},
-		.requestVideoBroadcastPart = [=, call = base::make_weak(this)](
-				int64_t time,
-				int64_t period,
-				int32_t channel,
-				tgcalls::VideoChannelDescription::Quality quality,
-				std::function<void(tgcalls::BroadcastPart &&)> done) {
-			auto result = std::make_shared<LoadPartTask>(
-				call,
-				time,
-				period,
-				channel,
-				quality,
-				std::move(done));
-			crl::on_main(weak, [=]() mutable {
-				broadcastPartStart(std::move(result));
-			});
-			return result;
-		},
 		.disableOutgoingAudioProcessing = !settings.groupCallNoiseSuppression(),
 		.videoContentType = tgcalls::VideoContentType::Generic,
 		.initialEnableNoiseSuppression

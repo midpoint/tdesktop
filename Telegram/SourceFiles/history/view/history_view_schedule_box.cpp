@@ -334,7 +334,7 @@ void ScheduleBox(
 			result.silentByDefault = button->silent();
 			return result;
 		},
-		sendAction);
+		sendAction,
 		nullptr,
 		nullptr,
 		1);

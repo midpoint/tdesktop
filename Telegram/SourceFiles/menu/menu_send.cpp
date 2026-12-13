@@ -529,10 +529,7 @@ void EffectPreview::setupSend(Details details) {
 			_send.get(),
 			_show,
 			[=] { return childDetails; },
-			_actionWithEffect,
-			nullptr,
-			nullptr,
-			1);
+			_actionWithEffect, nullptr, nullptr, 1);
 	} else {
 		_premiumPromoLabel->entity()->setClickHandlerFilter([=](auto&&...) {
 			const auto window = _show->resolveWindow();
