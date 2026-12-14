@@ -244,7 +244,6 @@ bool ReplyArea::sendReaction(const Data::ReactionId &id) {
 
 void ReplyArea::send(Api::SendOptions options) {
 	options.fromStickerSet = _controls->hasEmojiFromPack();
-	auto text = _controls->getTextWithAppliedMarkdown();
 	auto text = options.unformatted
 		? _controls->getTextWithTags()
 		: _controls->getTextWithAppliedMarkdown();

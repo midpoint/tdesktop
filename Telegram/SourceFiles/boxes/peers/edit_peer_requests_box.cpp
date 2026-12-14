@@ -59,7 +59,7 @@ public:
 		int outerWidth,
 		bool over) = 0;
 	virtual void rowPaintBan(
-		Painter &p,
+		QPainter &p,
 		QRect geometry,
 		std::unique_ptr<Ui::RippleAnimation> &ripple,
 		int outerWidth,
@@ -244,7 +244,7 @@ public:
 		int outerWidth,
 		bool over) override;
 	void rowPaintBan(
-		Painter &p,
+		QPainter &p,
 		QRect geometry,
 		std::unique_ptr<Ui::RippleAnimation> &ripple,
 		int outerWidth,
@@ -592,7 +592,7 @@ void RequestsBoxController::RowHelper::rowPaintReject(
 }
 
 void RequestsBoxController::RowHelper::rowPaintBan(
-		Painter &p,
+		QPainter &p,
 		QRect geometry,
 		std::unique_ptr<Ui::RippleAnimation> &ripple,
 		int outerWidth,

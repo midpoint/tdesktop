@@ -75,11 +75,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_window.h"
 #include "styles/style_window_main_menu.h"
 
-#include <QtGui/QWindow>
-#include <QtGui/QScreen>
 #include <core/enhanced_settings.h>
 
-#include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
@@ -569,7 +566,7 @@ void MainMenu::setupArchive() {
 	}) | rpl::flatten_latest() | rpl::to_empty) | rpl::map([=] {
 		const auto loaded = folder();
 		const auto state = loaded
-			? loaded->chatListBadgesState()
+			? Dialogs::DisplayedBadgesState(loaded)
 			: Dialogs::BadgesState();
 		return Badge::UnreadBadge{ state.unreadCounter, true };
 	}));

@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
 #include "base/call_delayed.h"
+#include "base/options.h"
 #include "boxes/filters/edit_filter_box.h"
 #include "boxes/peers/edit_forum_topic_box.h"
 #include "boxes/contacts_box.h"
@@ -2049,7 +2050,7 @@ void InnerWidget::paintCollapsedRow(
 	Expects(row->folder != nullptr);
 
 	const auto text = row->folder->chatListName();
-	const auto unread = row->folder->chatListBadgesState().unreadCounter;
+	const auto unread = DisplayedBadgesState(row->folder).unreadCounter;
 	const auto fullWidth = width();
 	Ui::PaintCollapsedRow(p, row->row, row->folder, text, unread, {
 		.st = _st,

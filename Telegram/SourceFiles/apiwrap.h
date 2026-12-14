@@ -205,6 +205,7 @@ public:
 	QString exportDirectStoryLink(not_null<Data::Story*> item);
 
 	void exportMessageAsBase64(not_null<HistoryItem*> item, Fn<void(const QString&)> done, Fn<void()> fail);
+
 	enum class InitialDialogs {
 		Waiting,
 		Pinned,

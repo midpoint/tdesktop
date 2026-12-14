@@ -1,4 +1,4 @@
-﻿/*
+/*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
 
@@ -92,7 +92,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_timecode_action.h"
 #include "settings/sections/settings_premium.h"
 #include "spellcheck/spellcheck_types.h"
-#include "iv/iv_instance.h" 
+#include "iv/iv_instance.h"
 #include "facades.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_selection.h"
