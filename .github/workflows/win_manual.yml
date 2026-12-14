@@ -99,7 +99,7 @@ jobs:
           # restore-keys fallback still reuses the old caches (the C++ libs
           # in them are fine), the repair step below rebuilds the Rust trio
           # once, and the job-end save writes a clean cache under this key.
-          echo "rust-src-cache-v2" >> CACHE_KEY.txt
+          echo "rust-src-cache-v3" >> CACHE_KEY.txt
           echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
 
           echo "Configurate git for cherry-picks."
@@ -279,7 +279,9 @@ jobs:
             "$LibrariesPath/tdesktop_rust/out/src/wallet_engine/wallet_engine.cpp" \
             "$LibrariesPath/tlottie/Cargo.toml" \
             "$LibrariesPath/wallet-engine/Cargo.toml" \
-            "$LibrariesPath/wallet-engine/bindgen/cpp/bindgen/Cargo.toml"
+            "$LibrariesPath/wallet-engine/bindgen/cpp/bindgen/Cargo.toml" \
+            "$LibrariesPath/tmath/replay/tmath_fonts.qrc" \
+            "$LibrariesPath/tdesktop_rust/out/include/tmath/tmath_fonts.qrc"
           do
             if [ ! -f "$f" ]; then
               echo "Missing in restored cache: $f"
@@ -291,10 +293,11 @@ jobs:
             exit 0
           fi
           echo "::warning::Rust crate sources/artifacts are incomplete in the restored cache (an older cleanup step stripped them). Forcing a rebuild of the Rust part only."
-          rm -rf "$LibrariesPath/tdesktop_rust" "$LibrariesPath/tlottie" "$LibrariesPath/wallet-engine"
+          rm -rf "$LibrariesPath/tdesktop_rust" "$LibrariesPath/tlottie" "$LibrariesPath/wallet-engine" "$LibrariesPath/tmath"
           rm -f "$LibrariesPath"/cache_keys/*tdesktop_rust* \
                 "$LibrariesPath"/cache_keys/*tlottie* \
-                "$LibrariesPath"/cache_keys/*wallet-engine*
+                "$LibrariesPath"/cache_keys/*wallet-engine* \
+                "$LibrariesPath"/cache_keys/*tmath*
 
       - name: Libraries.
         run: |
@@ -370,6 +373,7 @@ jobs:
             -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' \
             -o -name '*.cpp' -o -name '*.c' -o -name '*.cc' -o -name '*.ipp' \
             -o -name '*.rs' -o -name 'Cargo.toml' -o -name 'Cargo.lock' \
+            -o -name '*.qrc' -o -name '*.ttf' -o -name '*.otf' \
             -o -path '*/include/*' -o -path '*/objects-*' \
             -o -path '*/cache_keys/*' -o -path '*/patches/*' \
             -o -path '*/tdesktop_rust/out/*' \
@@ -380,6 +384,8 @@ jobs:
             || { echo "::error::wallet_engine.cpp was removed by the cleanup step"; exit 1; }
           ls -l "$LibrariesPath/tlottie/Cargo.toml" \
             || { echo "::error::tlottie/Cargo.toml was removed by the cleanup step"; exit 1; }
+          ls -l "$LibrariesPath/tdesktop_rust/out/include/tmath/tmath_fonts.qrc" \
+            || { echo "::error::tmath_fonts.qrc is missing (stripped tmath cache?)"; exit 1; }
 
       - name: Telegram Desktop build.
         if: env.ONLY_CACHE == 'false'
@@ -407,6 +413,7 @@ jobs:
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
           %TDESKTOP_BUILD_DEFINE%
+          if errorlevel 1 exit /b 1
 
           rem Debug build matches the Debug-only libraries (skip-release above).
           rem CL_MPCount=2 caps the cl.exe processes spawned by /MP inside the
