@@ -632,6 +632,20 @@ namespace Settings {
 
 		AddButtonWithIcon(
 				container,
+				tr::lng_settings_hide_sponsored_messages(),
+				st::settingsButtonNoIcon
+		)->toggleOn(
+				rpl::single(GetEnhancedBool("hide_sponsored_messages"))
+		)->toggledValue(
+		) | rpl::filter([](bool enabled) {
+			return (enabled != GetEnhancedBool("hide_sponsored_messages"));
+		}) | rpl::on_next([=](bool enabled) {
+			SetEnhancedValue("hide_sponsored_messages", enabled);
+			EnhancedSettings::Write();
+		}, container->lifetime());
+
+		AddButtonWithIcon(
+				container,
 				tr::lng_settings_exclude_archive_unread(),
 				st::settingsButtonNoIcon
 		)->toggleOn(

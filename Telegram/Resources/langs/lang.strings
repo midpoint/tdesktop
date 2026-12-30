@@ -9748,6 +9748,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_show_view_as_json" = "Show View As JSON";
 "lng_settings_hide_counter" = "Hide online users counter";
 "lng_settings_hide_stories" = "Hide Stories";
+"lng_settings_hide_sponsored_messages" = "Hide ads";
 "lng_settings_exclude_archive_unread" = "Exclude archive from unread count";
 "lng_settings_hide_archive_unread" = "Hide unread counter for archive";
 "lng_settings_translate_to_tc" = "使用正體中文翻譯訊息";

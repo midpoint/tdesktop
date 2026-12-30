@@ -323,7 +323,8 @@ bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
 }
 
 void SponsoredMessages::request(not_null<History*> history, Fn<void()> done) {
-	if (!canHaveFor(history) || history->peer->isMegagroup()) {
+	if (GetEnhancedBool("hide_sponsored_messages")
+		|| !canHaveFor(history) || history->peer->isMegagroup()) {
 		return;
 	}
 	auto &request = _requests[history];
@@ -363,7 +364,7 @@ void SponsoredMessages::requestForVideo(
 		Fn<void(SponsoredForVideo)> done) {
 	Expects(done != nullptr);
 
-	if (!canHaveFor(item)) {
+	if (GetEnhancedBool("hide_sponsored_messages") || !canHaveFor(item)) {
 		done({});
 		return;
 	}

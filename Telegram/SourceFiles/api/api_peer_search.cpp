@@ -55,7 +55,8 @@ void PeerSearch::request(
 	cache.requested = true;
 	cache.result.query = _query;
 	if (_type != Type::WithSponsored
-		|| _query.size() < kMinSponsoredQueryLength) {
+		|| _query.size() < kMinSponsoredQueryLength
+		|| GetEnhancedBool("hide_sponsored_messages")) {
 		cache.sponsoredReady = true;
 	} else {
 		requestSponsored();

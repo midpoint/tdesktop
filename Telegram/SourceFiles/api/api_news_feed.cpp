@@ -352,6 +352,10 @@ void NewsFeed::requestForYou(int limit) {
 }
 
 void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
+	if (GetEnhancedBool("hide_sponsored_messages")) {
+		done(Data::SponsoredForNews());
+		return;
+	}
 	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
 		return;
 	}
