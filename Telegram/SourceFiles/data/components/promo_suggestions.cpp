@@ -139,9 +139,9 @@ void PromoSuggestions::refreshTopPromotion() {
 			if (const auto peer = data.vpeer()) {
 				const auto hide = GetEnhancedBool("hide_sponsored_messages")
 					&& data.is_proxy();
-				const auto history = hide
+				History *history = hide
 					? nullptr
-					: _session->data().history(peerFromMTP(*peer));
+					: _session->data().history(peerFromMTP(*peer)).get();
 				setTopPromoted(
 					history,
 					data.vpsa_type().value_or_empty(),
